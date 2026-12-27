@@ -1,0 +1,343 @@
+<!-- ... existing code ... -->
+    .body-stage img.custom-ref {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      pointer-events: none;
+      opacity: 0.96;
+      z-index: 1;
+      background: #f8fafc;
+    }
+
+    .ref-banner {
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 18px;
+      text-align: center;
+      background: rgba(11, 11, 15, 0.84);
+      backdrop-filter: blur(4px);
+    }
+
+    .body-stage svg {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .zone-hit {
+      fill: rgba(225, 29, 72, 0.14);
+      stroke: rgba(225, 29, 72, 0.72);
+      stroke-width: 1.8;
+      cursor: pointer;
+      transition: fill 0.14s ease, stroke 0.14s ease;
+    }
+
+    .zone-hit:hover {
+      fill: rgba(225, 29, 72, 0.34);
+      stroke: #be123c;
+    }
+
+    .zone-hit.active {
+      fill: rgba(225, 29, 72, 0.52);
+      stroke: #9f1239;
+      stroke-width: 2.6;
+    }
+
+    .calib-dot {
+      fill: #e11d48;
+      stroke: #ffffff;
+      stroke-width: 2.2;
+      cursor: grab;
+    }
+
+    .calib-resize {
+      fill: #0f172a;
+      stroke: #fb7185;
+      stroke-width: 2;
+      cursor: nwse-resize;
+    }
+
+    .calib-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 11px;
+      border-radius: 12px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      margin-bottom: 8px;
+    }
+<!-- ... existing code ... -->
+          <div id="calibToolbar" class="calib-toolbar hidden">
+            <span class="warn-text">Калибровка: тяните центр для сдвига, правый нижний угол — для масштаба.</span>
+            <select id="calibZoneSelect" style="max-width:190px;" aria-label="Зона для калибровки"></select>
+            <button id="resetBoxesBtn" type="button" class="btn-ghost">Сбросить зоны</button>
+          </div>
+
+          <div class="body-stage" id="bodyStage">
+            <img id="customRefImg" class="custom-ref hidden" alt="Референс тела: спереди и сзади" />
+            <div id="refUploadBanner" class="ref-banner">
+              <div style="font-weight:700;font-size:14px;">Загрузите картинку карты тела (спереди и сзади)</div>
+              <div class="hint" style="max-width:420px;">
+                Автопопытка ./photo_2026-12-27_19-58-34.jpg не нашла файл в превью. Выберите референс — зоны сразу лягут поверх него и сохранятся в браузере.
+              </div>
+              <label class="btn-label btn-accent">
+                Загрузить референс
+                <input id="bannerRefInput" type="file" accept="image/*" class="hidden" />
+              </label>
+            </div>
+            <svg id="bodySvg" viewBox="0 0 1000 625" xmlns="http://www.w3.org/2000/svg">
+              <g id="zonesLayer"></g>
+              <g id="calibLayer"></g>
+            </svg>
+          </div>
+<!-- ... existing code ... -->
+          <div class="toggle-row">
+            <button id="fillToggle" type="button" class="toggle-btn">Плотный закрас: выкл</button>
+            <button id="plus15Toggle" type="button" class="toggle-btn">+15%: выкл</button>
+            <button id="fullDayToggle" type="button" class="toggle-btn">Фуллдей: выкл</button>
+            <button id="roundToggle" type="button" class="toggle-btn active">Округление до 500 RSD: вкл</button>
+          </div>
+<!-- ... existing code ... -->
+      const DEFAULT_REF_PATH = './photo_2026-12-27_19-58-34.jpg';
+
+      // Координаты адаптированы под пропорции прикреплённого референса:
+      // левая фигура (~x: 160..430) — вид спереди, правая фигура (~x: 560..830) — вид сзади
+      const ZONES = [
+        { id: 'neck_front', label: 'Шея спереди', x: 277, y: 276, w: 36, h: 26 },
+        { id: 'clavicle', label: 'Ключица', x: 256, y: 304, w: 78, h: 24 },
+        { id: 'chest', label: 'Грудь', x: 254, y: 326, w: 82, h: 42 },
+        { id: 'shoulder', label: 'Плечо', x: 214, y: 326, w: 38, h: 66 },
+        { id: 'forearm', label: 'Предплечье', x: 184, y: 404, w: 46, h: 92 },
+        { id: 'ribs', label: 'Ребра', x: 242, y: 374, w: 28, h: 78 },
+        { id: 'stomach', label: 'Живот', x: 270, y: 374, w: 50, h: 78 },
+        { id: 'thigh', label: 'Ляшка', x: 252, y: 492, w: 86, h: 96 },
+        { id: 'shin', label: 'Голень', x: 258, y: 592, w: 74, h: 32 },
+        { id: 'neck_back', label: 'Шея сзади', x: 677, y: 276, w: 36, h: 28 },
+        { id: 'back', label: 'Спина', x: 654, y: 306, w: 82, h: 98 },
+        { id: 'lower_back', label: 'Поясница', x: 658, y: 406, w: 74, h: 44 }
+      ];
+<!-- ... existing code ... -->
+        fill: false,
+        plus15: false,
+        fullDay: false,
+        round500: true
+      };
+
+      let calibMode = false;
+      let dragState = null; // { id, mode: 'move' | 'resize', startX, startY, orig }
+      let lastSummary = { totalRsd: 0, totalEur: 0, masterRsd: 0, masterEur: 0, area: 100 };
+<!-- ... existing code ... -->
+      function getSvgPoint(clientX, clientY) {
+        const svg = el('bodySvg');
+        const pt = svg.createSVGPoint();
+        pt.x = clientX;
+        pt.y = clientY;
+        const ctm = svg.getScreenCTM();
+        if (!ctm) return null;
+        return pt.matrixTransform(ctm.inverse());
+      }
+
+      function renderZonesSvg() {
+        const zLayer = el('zonesLayer');
+        const cLayer = el('calibLayer');
+        zLayer.innerHTML = '';
+        cLayer.innerHTML = '';
+
+        ZONES.forEach((z) => {
+          const b = boxes[z.id];
+          const active = state.zones.includes(z.id);
+          const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+          rect.setAttribute('x', b.x);
+          rect.setAttribute('y', b.y);
+          rect.setAttribute('width', b.w);
+          rect.setAttribute('height', b.h);
+          rect.setAttribute('rx', 10);
+          rect.setAttribute('class', `zone-hit ${active ? 'active' : ''}`);
+          rect.addEventListener('click', (e) => {
+            if (calibMode) {
+              el('calibZoneSelect').value = z.id;
+              return;
+            }
+            e.stopPropagation();
+            toggleZone(z.id);
+          });
+          zLayer.appendChild(rect);
+
+          if (calibMode) {
+            const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            dot.setAttribute('cx', b.x + b.w / 2);
+            dot.setAttribute('cy', b.y + b.h / 2);
+            dot.setAttribute('r', 8);
+            dot.setAttribute('class', 'calib-dot');
+            dot.addEventListener('pointerdown', (e) => {
+              e.stopPropagation();
+              const p = getSvgPoint(e.clientX, e.clientY);
+              if (!p) return;
+              el('calibZoneSelect').value = z.id;
+              dragState = { id: z.id, mode: 'move', startX: p.x, startY: p.y, orig: { ...boxes[z.id] } };
+              dot.setPointerCapture(e.pointerId);
+            });
+            dot.addEventListener('pointermove', (e) => {
+              if (!dragState || dragState.id !== z.id || dragState.mode !== 'move') return;
+              const p = getSvgPoint(e.clientX, e.clientY);
+              if (!p) return;
+              const cur = boxes[z.id];
+              cur.x = Math.max(0, Math.min(1000 - cur.w, dragState.orig.x + (p.x - dragState.startX)));
+              cur.y = Math.max(0, Math.min(625 - cur.h, dragState.orig.y + (p.y - dragState.startY)));
+              localStorage.setItem(STORAGE.boxes, JSON.stringify(boxes));
+              renderZonesSvg();
+            });
+            dot.addEventListener('pointerup', () => { dragState = null; });
+            cLayer.appendChild(dot);
+
+            const handle = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+            handle.setAttribute('x', b.x + b.w - 11);
+            handle.setAttribute('y', b.y + b.h - 11);
+            handle.setAttribute('width', 14);
+            handle.setAttribute('height', 14);
+            handle.setAttribute('rx', 3);
+            handle.setAttribute('class', 'calib-resize');
+            handle.addEventListener('pointerdown', (e) => {
+              e.stopPropagation();
+              const p = getSvgPoint(e.clientX, e.clientY);
+              if (!p) return;
+              el('calibZoneSelect').value = z.id;
+              dragState = { id: z.id, mode: 'resize', startX: p.x, startY: p.y, orig: { ...boxes[z.id] } };
+              handle.setPointerCapture(e.pointerId);
+            });
+            handle.addEventListener('pointermove', (e) => {
+              if (!dragState || dragState.id !== z.id || dragState.mode !== 'resize') return;
+              const p = getSvgPoint(e.clientX, e.clientY);
+              if (!p) return;
+              const cur = boxes[z.id];
+              cur.w = Math.max(20, Math.min(1000 - cur.x, dragState.orig.w + (p.x - dragState.startX)));
+              cur.h = Math.max(18, Math.min(625 - cur.y, dragState.orig.h + (p.y - dragState.startY)));
+              localStorage.setItem(STORAGE.boxes, JSON.stringify(boxes));
+              renderZonesSvg();
+            });
+            handle.addEventListener('pointerup', () => { dragState = null; });
+            cLayer.appendChild(handle);
+          }
+        });
+      }
+<!-- ... existing code ... -->
+        el('fillToggle').textContent = `Плотный закрас: ${state.fill ? 'вкл' : 'выкл'}`;
+        el('fillToggle').classList.toggle('active', state.fill);
+        el('plus15Toggle').textContent = `+15%: ${state.plus15 ? 'вкл' : 'выкл'}`;
+        el('plus15Toggle').classList.toggle('active', state.plus15);
+        el('fullDayToggle').textContent = `Фуллдей: ${state.fullDay ? 'вкл' : 'выкл'}`;
+        el('fullDayToggle').classList.toggle('active', state.fullDay);
+        el('fullDayHint').classList.toggle('hidden', !state.fullDay);
+        el('roundToggle').textContent = `Округление до 500 RSD: ${state.round500 ? 'вкл' : 'выкл'}`;
+        el('roundToggle').classList.toggle('active', state.round500);
+
+        const zoneBonus = calcZoneBonus();
+        el('zoneBonusHint').textContent = `Надбавка зон: +${Math.round(zoneBonus * 10) / 10}%`;
+
+        const overThreshold = area > Number(config.thresholdCm2);
+        const rateMult = overThreshold ? Number(config.overMult) : 1;
+        const base = area * Number(config.ratePerCm2) * rateMult;
+        const extraPct = zoneBonus + state.detail * 0.4 + state.density * 0.35 + (state.fill ? Number(config.fillBonusPct) : 0);
+
+        let totalRsd = state.fullDay
+          ? Number(config.fullDayPrice)
+          : Math.max(Number(config.minPrice), base * (1 + extraPct / 100));
+
+        if (!state.fullDay && state.plus15) {
+          totalRsd *= 1.15;
+        }
+        if (!state.fullDay && state.round500) {
+          totalRsd = round500(totalRsd);
+        }
+<!-- ... existing code ... -->
+      el('calibBtn').addEventListener('click', () => {
+        calibMode = !calibMode;
+        el('calibToolbar').classList.toggle('hidden', !calibMode);
+        renderZonesSvg();
+      });
+
+      el('resetBoxesBtn').addEventListener('click', () => {
+        ZONES.forEach((z) => {
+          boxes[z.id] = { x: z.x, y: z.y, w: z.w, h: z.h };
+        });
+        localStorage.removeItem(STORAGE.boxes);
+        renderZonesSvg();
+        toast('Координаты зон сброшены к дефолту');
+      });
+
+      async function applyRefFile(file) {
+        if (!file) return;
+        try {
+          const dataUrl = await compressFile(file, 1280, 0.86);
+          localStorage.setItem(STORAGE.refImg, dataUrl);
+          setRefImage(dataUrl);
+          toast('Референс карты тела сохранён');
+        } catch (_) {
+          toast('Ошибка загрузки референса');
+        }
+      }
+
+      function setRefImage(src) {
+        const img = el('customRefImg');
+        const banner = el('refUploadBanner');
+        if (src) {
+          img.src = src;
+          img.classList.remove('hidden');
+          banner.classList.add('hidden');
+        } else {
+          img.removeAttribute('src');
+          img.classList.add('hidden');
+          banner.classList.remove('hidden');
+        }
+      }
+
+      el('refImageInput').addEventListener('change', (e) => applyRefFile(e.target.files?.[0]));
+      el('bannerRefInput').addEventListener('change', (e) => applyRefFile(e.target.files?.[0]));
+
+      el('resetRefBtn').addEventListener('click', () => {
+        localStorage.removeItem(STORAGE.refImg);
+        setRefImage('');
+        toast('Референс очищен — загрузите файл заново');
+      });
+<!-- ... existing code ... -->
+      el('fillToggle').addEventListener('click', () => { state.fill = !state.fill; updateAll(); });
+      el('plus15Toggle').addEventListener('click', () => { state.plus15 = !state.plus15; updateAll(); });
+      el('fullDayToggle').addEventListener('click', () => { state.fullDay = !state.fullDay; updateAll(); });
+      el('roundToggle').addEventListener('click', () => { state.round500 = !state.round500; updateAll(); });
+<!-- ... existing code ... -->
+      // Инициализация референса: localStorage -> ./photo_2026-12-27_19-58-34.jpg -> баннер загрузки
+      const calibSelect = el('calibZoneSelect');
+      ZONES.forEach((z) => {
+        const opt = document.createElement('option');
+        opt.value = z.id;
+        opt.textContent = z.label;
+        calibSelect.appendChild(opt);
+      });
+
+      const savedRef = localStorage.getItem(STORAGE.refImg);
+      if (savedRef) {
+        setRefImage(savedRef);
+      } else {
+        const probe = new Image();
+        probe.onload = () => setRefImage(DEFAULT_REF_PATH);
+        probe.onerror = () => setRefImage('');
+        probe.src = DEFAULT_REF_PATH;
+      }
+      renderClientSelect();
+      updateAll();
+    })();
+  </script>
+</body>
+</html>
